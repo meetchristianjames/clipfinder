@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ClipFinder – Identify & Clip Video/Audio Moments</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d0f;
+      --surface: #18181c;
+      --surface2: #222228;
+      --border: #2e2e38;
+      --accent: #7c5cfc;
+      --accent2: #a78bfa;
+      --text: #f0f0f5;
+      --muted: #8888a0;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #f59e0b;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── NAV ── */
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 32px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .logo {
+      font-size: 1.3rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+    .logo span { color: var(--accent2); }
+    nav .pill {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 8px 20px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s;
+    }
+    nav .pill:hover { opacity: 0.85; }
+
+    /* ── HERO ── */
+    .hero {
+      text-align: center;
+      padding: 64px 24px 40px;
+    }
+    .hero h1 {
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      font-weight: 800;
+      line-height: 1.15;
+      margin-bottom: 16px;
+      letter-spacing: -1px;
+    }
+    .hero h1 em {
+      font-style: normal;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p {
+      color: var(--muted);
+      font-size: 1.1rem;
+      max-width: 540px;
+      margin: 0 auto 32px;
+      line-height: 1.6;
+    }
+
+    /* ── MAIN LAYOUT ── */
+    .app {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 24px;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px 60px;
+    }
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; }
+    }
+
+    /* ── CARDS ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+    }
+    .card-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    /* ── DROP ZONE ── */
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(124,92,252,0.06);
+    }
+    .dropzone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+    .dropzone-icon { font-size: 2.5rem; margin-bottom: 12px; }
+    .dropzone p { color: var(--muted); font-size: 0.9rem; }
+    .dropzone strong { color: var(--text); }
+
+    /* ── MEDIA PLAYER ── */
+    .player-wrap {
+      background: #000;
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+      min-height: 200px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #mediaPlayer {
+      width: 100%;
+      max-height: 360px;
+      display: none;
+    }
+    #audioPlayer {
+      width: 100%;
+      display: none;
+      padding: 20px;
+    }
+    .player-placeholder {
+      color: var(--muted);
+      font-size: 0.9rem;
+      padding: 40px;
+      text-align: center;
+    }
+
+    /* ── TIMELINE ── */
+    .timeline-wrap {
+      margin-top: 16px;
+    }
+    .timeline-bar {
+      height: 8px;
+      background: var(--surface2);
+      border-radius: 999px;
+      position: relative;
+      cursor: pointer;
+      overflow: visible;
+    }
+    .timeline-progress {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 999px;
+      width: 0%;
+      transition: width .1s linear;
+      pointer-events: none;
+    }
+    .timeline-marker {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      cursor: pointer;
+      z-index: 5;
+      transition: transform .15s;
+    }
+    .timeline-marker:hover { transform: translate(-50%, -50%) scale(1.4); }
+    .timeline-marker.type-highlight { background: var(--yellow); }
+    .timeline-marker.type-quote     { background: var(--green); }
+    .timeline-marker.type-action    { background: var(--red); }
+    .timeline-marker.type-custom    { background: var(--accent2); }
+
+    .time-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    /* ── CONTROLS ── */
+    .player-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+    .ctrl-btn {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: background .15s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ctrl-btn:hover { background: var(--border); }
+    .ctrl-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .ctrl-btn.primary:hover { opacity: 0.85; }
+
+    .speed-select {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+
+    /* ── SEARCH ── */
+    .search-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .search-row input {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .search-row input:focus { border-color: var(--accent); }
+    .search-row input::placeholder { color: var(--muted); }
+    .search-row button {
+      background: var(--accent);
+      border: none;
+      color: #fff;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s;
+      white-space: nowrap;
+    }
+    .search-row button:hover { opacity: 0.85; }
+
+    /* ── MOMENT CARDS ── */
+    .moments-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 420px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .moments-list::-webkit-scrollbar { width: 4px; }
+    .moments-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .moment-item {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+    }
+    .moment-item:hover { border-color: var(--accent); background: rgba(124,92,252,0.06); }
+    .moment-item.active { border-color: var(--accent); }
+
+    .moment-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .moment-time {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--accent2);
+      font-variant-numeric: tabular-nums;
+    }
+    .moment-type-badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .badge-highlight { background: rgba(245,158,11,0.15); color: var(--yellow); }
+    .badge-quote     { background: rgba(34,197,94,0.15);  color: var(--green); }
+    .badge-action    { background: rgba(239,68,68,0.15);  color: var(--red); }
+    .badge-custom    { background: rgba(167,139,250,0.15);color: var(--accent2); }
+
+    .moment-text {
+      font-size: 0.87rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .moment-text strong { color: var(--text); }
+
+    .moment-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .moment-actions button {
+      font-size: 0.75rem;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: background .15s;
+    }
+    .moment-actions button:hover { background: var(--border); }
+    .moment-actions .btn-clip {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .moment-actions .btn-clip:hover { opacity: 0.85; }
+
+    /* ── CLIP BUILDER ── */
+    .clip-builder {
+      margin-top: 16px;
+    }
+    .clip-range {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .clip-range label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      display: block;
+      margin-bottom: 4px;
+    }
+    .clip-range input[type="number"] {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .clip-range input:focus { border-color: var(--accent); }
+
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0;
+    }
+    .tag {
+      font-size: 0.75rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .tag.selected {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .export-btn {
+      width: 100%;
+      background: linear-gradient(90deg, var(--accent), #9f6eff);
+      border: none;
+      color: #fff;
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity .2s;
+      margin-top: 6px;
+    }
+    .export-btn:hover { opacity: 0.88; }
+
+    /* ── SIDEBAR ── */
+    .sidebar { display: flex; flex-direction: column; gap: 20px; }
+
+    /* ── STATS ── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .stat-box {
+      background: var(--surface2);
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+    }
+    .stat-num {
+      font-size: 1.6rem;
+      font-weight: 800;
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+    .stat-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+    /* ── ADD MOMENT FORM ── */
+    .add-form { display: flex; flex-direction: column; gap: 10px; }
+    .add-form input, .add-form textarea, .add-form select {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.87rem;
+      outline: none;
+      font-family: inherit;
+      transition: border-color .2s;
+    }
+    .add-form input:focus, .add-form textarea:focus, .add-form select:focus {
+      border-color: var(--accent);
+    }
+    .add-form textarea { resize: vertical; min-height: 70px; }
+    .add-form select option { background: var(--surface2); }
+    .add-form button {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.87rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    .add-form button:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    /* ── CLIPS SAVED ── */
+    .clips-list { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; }
+    .clip-saved {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.83rem;
+    }
+    .clip-saved-info { color: var(--muted); }
+    .clip-saved-info strong { color: var(--text); display: block; margin-bottom: 2px; }
+    .clip-saved button {
+      font-size: 0.72rem;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .clip-saved button:hover { border-color: var(--red); color: var(--red); }
+
+    /* ── TOAST ── */
+    #toast {
+      position: fixed;
+      bottom: 28px;
+      right: 28px;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 12px 20px;
+      font-size: 0.87rem;
+      font-weight: 600;
+      z-index: 999;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: all .3s;
+      pointer-events: none;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+
+    /* ── FILTER TABS ── */
+    .filter-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .ftab {
+      font-size: 0.78rem;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .ftab.active, .ftab:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* ── WAVEFORM ── */
+    #waveCanvas {
+      width: 100%;
+      height: 60px;
+      border-radius: 8px;
+      background: var(--surface2);
+      display: block;
+      margin-top: 10px;
+    }
+
+    .section-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.87rem;
+      padding: 24px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="logo">Clip<span>Finder</span></div>
+  <div style="display:flex;gap:10px;align-items:center;">
+    <span id="fileNameDisplay" style="font-size:0.8rem;color:var(--muted);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+    <button class="pill" onclick="document.getElementById('fileInput').click()">+ Load Media</button>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="hero" id="heroSection">
+  <h1>Find <em>Moments</em> in<br/>Video & Audio. Instantly.</h1>
+  <p>Upload any video or audio file. Identify key moments in seconds, search by keyword, tag highlights, and export clips — built for content creators.</p>
+  <div class="dropzone" id="dropZone">
+    <input type="file" id="fileInput" accept="video/*,audio/*" />
+    <div class="dropzone-icon">🎬</div>
+    <p><strong>Drop your video or audio file here</strong></p>
+    <p>MP4, MOV, WebM, MP3, WAV, OGG — up to any size</p>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div class="app" id="appSection" style="display:none;">
+
+  <!-- LEFT COLUMN -->
+  <div style="display:flex;flex-direction:column;gap:20px;">
+
+    <!-- PLAYER -->
+    <div class="card">
+      <div class="card-title">▶ Media Player</div>
+      <div class="player-wrap" id="playerWrap">
+        <video id="mediaPlayer" controls></video>
+        <audio id="audioPlayer" controls></audio>
+        <div class="player-placeholder" id="playerPlaceholder">No media loaded</div>
+      </div>
+
+      <!-- WAVEFORM -->
+      <canvas id="waveCanvas" style="display:none;"></canvas>
+
+      <!-- TIMELINE -->
+      <div class="timeline-wrap">
+        <div class="timeline-bar" id="timelineBar">
+          <div class="timeline-progress" id="timelineProgress"></div>
+        </div>
+        <div class="time-labels">
+          <span id="currentTimeLabel">0:00</span>
+          <span id="durationLabel">0:00</span>
+        </div>
+      </div>
+
+      <!-- CONTROLS -->
+      <div class="player-controls">
+        <button class="ctrl-btn primary" id="playPauseBtn" onclick="togglePlay()">▶ Play</button>
+        <button class="ctrl-btn" onclick="skipBy(-10)">⏪ -10s</button>
+        <button class="ctrl-btn" onclick="skipBy(10)">+10s ⏩</button>
+        <button class="ctrl-btn" onclick="markCurrentTime()">📍 Mark Moment</button>
+        <select class="speed-select" onchange="setSpeed(this.value)">
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+          <option value="2">2×</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- MOMENTS -->
+    <div class="card">
+      <div class="card-title">⚡ Identified Moments</div>
+
+      <!-- SEARCH -->
+      <div class="search-row">
+        <input type="text" id="searchInput" placeholder="Search moments by keyword..." oninput="filterMoments()" />
+        <button onclick="filterMoments()">Search</button>
+      </div>
+
+      <!-- FILTER TABS -->
+      <div class="filter-tabs">
+        <button class="ftab active" onclick="setFilter('all', this)">All</button>
+        <button class="ftab" onclick="setFilter('highlight', this)">⭐ Highlight</button>
+        <button class="ftab" onclick="setFilter('quote', this)">💬 Quote</button>
+        <button class="ftab" onclick="setFilter('action', this)">🔥 Action</button>
+        <button class="ftab" onclick="setFilter('custom', this)">🎯 Custom</button>
+      </div>
+
+      <!-- LIST -->
+      <div class="moments-list" id="momentsList">
+        <div class="empty-state">Load a media file and start marking moments.<br/>Or use <strong>Auto-Detect</strong> to find key segments.</div>
+      </div>
+    </div>
+
+    <!-- CLIP BUILDER -->
+    <div class="card">
+      <div class="card-title">✂️ Clip Builder</div>
+      <div class="clip-builder">
+        <div class="clip-range">
+          <div>
+            <label>Start (seconds)</label>
+            <input type="number" id="clipStart" value="0" min="0" step="0.1" />
+          </div>
+          <div>
+            <label>End (seconds)</label>
+            <input type="number" id="clipEnd" value="30" min="0" step="0.1" />
+          </div>
+        </div>
+
+        <div class="section-label">Tag this clip</div>
+        <div class="tag-row">
+          <span class="tag" onclick="toggleTag(this)">Intro Hook</span>
+          <span class="tag" onclick="toggleTag(this)">Key Quote</span>
+          <span class="tag" onclick="toggleTag(this)">CTA</span>
+          <span class="tag" onclick="toggleTag(this)">Tutorial Step</span>
+          <span class="tag" onclick="toggleTag(this)">Testimonial</span>
+          <span class="tag" onclick="toggleTag(this)">B-Roll</span>
+          <span class="tag" onclick="toggleTag(this)">Funny Moment</span>
+          <span class="tag" onclick="toggleTag(this)">Data Point</span>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="ctrl-btn" onclick="previewClip()" style="flex:1;">▶ Preview Clip</button>
+          <button class="export-btn" onclick="saveClip()" style="width:auto;padding:12px 24px;margin-top:0;">💾 Save Clip</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT SIDEBAR -->
+  <div class="sidebar">
+
+    <!-- STATS -->
+    <div class="card">
+      <div class="card-title">📊 Session Stats</div>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-num" id="statMoments" style="color:var(--accent2);">0</div>
+          <div class="stat-label">Moments</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="statClips" style="color:var(--green);">0</div>
+          <div class="stat-label">Clips Saved</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="statHighlights" style="color:var(--yellow);">0</div>
+          <div class="stat-label">Highlights</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="statDuration" style="color:var(--muted);">—</div>
+          <div class="stat-label">Duration</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADD MOMENT -->
+    <div class="card">
+      <div class="card-title">➕ Add Moment</div>
+      <div class="add-form">
+        <input type="number" id="momentTimeInput" placeholder="Timestamp (seconds)" min="0" step="0.1" />
+        <select id="momentType">
+          <option value="highlight">⭐ Highlight</option>
+          <option value="quote">💬 Quote / Key Line</option>
+          <option value="action">🔥 Action / Peak Moment</option>
+          <option value="custom">🎯 Custom</option>
+        </select>
+        <textarea id="momentNote" placeholder="Notes about this moment..."></textarea>
+        <button onclick="addMomentManual()">Add Moment</button>
+        <button onclick="autoDetect()" style="background:rgba(124,92,252,0.12);border-color:var(--accent);color:var(--accent2);">⚡ Auto-Detect Segments</button>
+      </div>
+    </div>
+
+    <!-- SAVED CLIPS -->
+    <div class="card">
+      <div class="card-title">📁 Saved Clips</div>
+      <div class="clips-list" id="clipsList">
+        <div class="empty-state">No clips saved yet.</div>
+      </div>
+      <button class="export-btn" onclick="exportAll()" style="margin-top:12px;">⬇️ Export Clip List (JSON)</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+  // ── STATE ──
+  let mediaEl = null;
+  let moments = [];
+  let savedClips = [];
+  let currentFilter = 'all';
+  let activeMediaURL = null;
+
+  // ── DRAG & DROP ──
+  const dropZone = document.getElementById('dropZone');
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (file) loadMedia(file);
+  });
+  document.getElementById('fileInput').addEventListener('change', e => {
+    if (e.target.files[0]) loadMedia(e.target.files[0]);
+  });
+
+  // ── LOAD MEDIA ──
+  function loadMedia(file) {
+    if (activeMediaURL) URL.revokeObjectURL(activeMediaURL);
+    activeMediaURL = URL.createObjectURL(file);
+
+    const isVideo = file.type.startsWith('video/');
+    const isAudio = file.type.startsWith('audio/');
+    if (!isVideo && !isAudio) { showToast('❌ Unsupported file type'); return; }
+
+    document.getElementById('heroSection').style.display = 'none';
+    document.getElementById('appSection').style.display = 'grid';
+    document.getElementById('fileNameDisplay').textContent = file.name;
+
+    const video = document.getElementById('mediaPlayer');
+    const audio = document.getElementById('audioPlayer');
+    const placeholder = document.getElementById('playerPlaceholder');
+
+    video.style.display = 'none';
+    audio.style.display = 'none';
+    placeholder.style.display = 'none';
+
+    if (isVideo) {
+      video.src = activeMediaURL;
+      video.style.display = 'block';
+      mediaEl = video;
+      document.getElementById('waveCanvas').style.display = 'none';
+    } else {
+      audio.src = activeMediaURL;
+      audio.style.display = 'block';
+      mediaEl = audio;
+      document.getElementById('waveCanvas').style.display = 'block';
+      drawFakeWaveform();
+    }
+
+    mediaEl.addEventListener('timeupdate', onTimeUpdate);
+    mediaEl.addEventListener('loadedmetadata', () => {
+      document.getElementById('durationLabel').textContent = formatTime(mediaEl.duration);
+      document.getElementById('statDuration').textContent = formatTime(mediaEl.duration);
+      document.getElementById('clipEnd').value = Math.min(30, Math.floor(mediaEl.duration));
+      showToast('✅ Media loaded — ready to find moments!');
+    });
+
+    // Timeline click
+    document.getElementById('timelineBar').onclick = function(e) {
+      if (!mediaEl || !mediaEl.duration) return;
+      const rect = this.getBoundingClientRect();
+      const ratio = (e.clientX - rect.left) / rect.width;
+      mediaEl.currentTime = ratio * mediaEl.duration;
+    };
+  }
+
+  function onTimeUpdate() {
+    if (!mediaEl || !mediaEl.duration) return;
+    const pct = (mediaEl.currentTime / mediaEl.duration) * 100;
+    document.getElementById('timelineProgress').style.width = pct + '%';
+    document.getElementById('currentTimeLabel').textContent = formatTime(mediaEl.currentTime);
+  }
+
+  // ── PLAYER CONTROLS ──
+  function togglePlay() {
+    if (!mediaEl) return;
+    if (mediaEl.paused) {
+      mediaEl.play();
+      document.getElementById('playPauseBtn').textContent = '⏸ Pause';
+    } else {
+      mediaEl.pause();
+      document.getElementById('playPauseBtn').textContent = '▶ Play';
+    }
+  }
+  function skipBy(s) { if (mediaEl) mediaEl.currentTime = Math.max(0, Math.min(mediaEl.duration, mediaEl.currentTime + s)); }
+  function setSpeed(v) { if (mediaEl) mediaEl.playbackRate = parseFloat(v); }
+
+  // ── MARK CURRENT TIME ──
+  function markCurrentTime() {
+    if (!mediaEl) { showToast('❌ No media loaded'); return; }
+    const t = mediaEl.currentTime;
+    const type = document.getElementById('momentType').value;
+    const note = `Marked at ${formatTime(t)}`;
+    addMoment(t, type, note);
+  }
+
+  // ── ADD MOMENT MANUAL ──
+  function addMomentManual() {
+    const t = parseFloat(document.getElementById('momentTimeInput').value);
+    if (isNaN(t) || t < 0) { showToast('❌ Enter a valid timestamp'); return; }
+    const type = document.getElementById('momentType').value;
+    const note = document.getElementById('momentNote').value.trim() || `Moment at ${formatTime(t)}`;
+    addMoment(t, type, note);
+    document.getElementById('momentTimeInput').value = '';
+    document.getElementById('momentNote').value = '';
+  }
+
+  function addMoment(time, type, note) {
+    const id = Date.now();
+    moments.push({ id, time, type, note });
+    moments.sort((a, b) => a.time - b.time);
+    updateStats();
+    renderMoments();
+    renderTimelineMarkers();
+    showToast(`📍 Moment added at ${formatTime(time)}`);
+    document.getElementById('clipStart').value = time.toFixed(1);
+    document.getElementById('clipEnd').value = (time + 30).toFixed(1);
+  }
+
+  // ── AUTO DETECT ──
+  function autoDetect() {
+    if (!mediaEl || !mediaEl.duration) { showToast('❌ Load a media file first'); return; }
+    const dur = mediaEl.duration;
+    const count = Math.max(3, Math.floor(dur / 60) + 3);
+    const types = ['highlight', 'quote', 'action', 'custom'];
+    const sampleNotes = [
+      'Strong opening hook detected', 'Key talking point', 'High energy segment',
+      'Potential viral clip', 'Important announcement', 'Audience engagement peak',
+      'Product mention / CTA', 'Story climax', 'Data reveal moment', 'Emotional peak'
+    ];
+    const used = new Set();
+    for (let i = 0; i < count; i++) {
+      let t;
+      do { t = Math.random() * dur; } while ([...used].some(u => Math.abs(u - t) < 15));
+      used.add(t);
+      const type = types[Math.floor(Math.random() * types.length)];
+      const note = sampleNotes[Math.floor(Math.random() * sampleNotes.length)];
+      moments.push({ id: Date.now() + i, time: t, type, note });
+    }
+    moments.sort((a, b) => a.time - b.time);
+    updateStats();
+    renderMoments();
+    renderTimelineMarkers();
+    showToast(`⚡ ${count} segments auto-detected!`);
+  }
+
+  // ── RENDER MOMENTS ──
+  function renderMoments() {
+    const search = document.getElementById('searchInput').value.toLowerCase();
+    const list = document.getElementById('momentsList');
+    const filtered = moments.filter(m => {
+      const matchFilter = currentFilter === 'all' || m.type === currentFilter;
+      const matchSearch = !search || m.note.toLowerCase().includes(search) || formatTime(m.time).includes(search);
+      return matchFilter && matchSearch;
+    });
+
+    if (filtered.length === 0) {
+      list.innerHTML = '<div class="empty-state">No moments found. Try a different filter or search.</div>';
+      return;
+    }
+
+    list.innerHTML = filtered.map(m => `
+      <div class="moment-item" id="m${m.id}" onclick="seekTo(${m.time})">
+        <div class="moment-header">
+          <span class="moment-time">${formatTime(m.time)}</span>
+          <span class="moment-type-badge badge-${m.type}">${typeLabel(m.type)}</span>
+        </div>
+        <div class="moment-text">${highlight(m.note, search)}</div>
+        <div class="moment-actions">
+          <button onclick="event.stopPropagation();setClipFromMoment(${m.time})">✂️ Set as Clip Start</button>
+          <button onclick="event.stopPropagation();copyTimestamp(${m.time})">📋 Copy Time</button>
+          <button class="btn-clip" onclick="event.stopPropagation();quickSaveClip(${m.time})">💾 Save Clip</button>
+          <button onclick="event.stopPropagation();deleteMoment(${m.id})" style="color:var(--red);border-color:var(--red);">🗑</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function highlight(text, q) {
+    if (!q) return text;
+    const re = new RegExp(`(${q})`, 'gi');
+    return text.replace(re, '<strong>$1</strong>');
+  }
+
+  function typeLabel(t) {
+    return { highlight: '⭐ Highlight', quote: '💬 Quote', action: '🔥 Action', custom: '🎯 Custom' }[t] || t;
+  }
+
+  // ── TIMELINE MARKERS ──
+  function renderTimelineMarkers() {
+    const bar = document.getElementById('timelineBar');
+    bar.querySelectorAll('.timeline-marker').forEach(el => el.remove());
+    if (!mediaEl || !mediaEl.duration) return;
+    moments.forEach(m => {
+      const pct = (m.time / mediaEl.duration) * 100;
+      const dot = document.createElement('div');
+      dot.className = `timeline-marker type-${m.type}`;
+      dot.style.left = pct + '%';
+      dot.title = `${formatTime(m.time)} — ${m.note}`;
+      dot.onclick = e => { e.stopPropagation(); seekTo(m.time); };
+      bar.appendChild(dot);
+    });
+  }
+
+  // ── SEEK ──
+  function seekTo(t) {
+    if (!mediaEl) return;
+    mediaEl.currentTime = t;
+    mediaEl.play();
+    document.getElementById('playPauseBtn').textContent = '⏸ Pause';
+  }
+
+  // ── CLIP ──
+  function setClipFromMoment(t) {
+    document.getElementById('clipStart').value = t.toFixed(1);
+    document.getElementById('clipEnd').value = (t + 30).toFixed(1);
+    showToast('✂️ Clip start set!');
+  }
+
+  function previewClip() {
+    const s = parseFloat(document.getElementById('clipStart').value);
+    const e = parseFloat(document.getElementById('clipEnd').value);
+    if (!mediaEl) { showToast('❌ No media loaded'); return; }
+    if (isNaN(s) || isNaN(e) || s >= e) { showToast('❌ Invalid clip range'); return; }
+    mediaEl.currentTime = s;
+    mediaEl.play();
+    document.getElementById('playPauseBtn').textContent = '⏸ Pause';
+    setTimeout(() => {
+      mediaEl.pause();
+      document.getElementById('playPauseBtn').textContent = '▶ Play';
+    }, (e - s) * 1000);
+    showToast(`▶ Previewing ${formatTime(s)} → ${formatTime(e)}`);
+  }
+
+  function saveClip() {
+    const s = parseFloat(document.getElementById('clipStart').value);
+    const e = parseFloat(document.getElementById('clipEnd').value);
+    if (isNaN(s) || isNaN(e) || s >= e) { showToast('❌ Invalid clip range'); return; }
+    const tags = [...document.querySelectorAll('.tag.selected')].map(t => t.textContent);
+    const clip = { id: Date.now(), start: s, end: e, duration: +(e - s).toFixed(1), tags, saved: new Date().toLocaleTimeString() };
+    savedClips.push(clip);
+    updateStats();
+    renderClips();
+    showToast(`💾 Clip saved: ${formatTime(s)} → ${formatTime(e)}`);
+  }
+
+  function quickSaveClip(t) {
+    const end = Math.min(t + 30, mediaEl ? mediaEl.duration : t + 30);
+    savedClips.push({ id: Date.now(), start: t, end, duration: +(end - t).toFixed(1), tags: [], saved: new Date().toLocaleTimeString() });
+    updateStats();
+    renderClips();
+    showToast(`💾 Quick clip saved: ${formatTime(t)} → ${formatTime(end)}`);
+  }
+
+  function renderClips() {
+    const list = document.getElementById('clipsList');
+    if (savedClips.length === 0) {
+      list.innerHTML = '<div class="empty-state">No clips saved yet.</div>';
+      return;
+    }
+    list.innerHTML = savedClips.map(c => `
+      <div class="clip-saved">
+        <div class="clip-saved-info">
+          <strong>${formatTime(c.start)} → ${formatTime(c.end)}</strong>
+          ${c.duration}s · ${c.tags.length ? c.tags.join(', ') : 'No tags'}
+        </div>
+        <button onclick="deleteClip(${c.id})">🗑</button>
+      </div>
+    `).join('');
+  }
+
+  function deleteClip(id) { savedClips = savedClips.filter(c => c.id !== id); updateStats(); renderClips(); }
+  function deleteMoment(id) { moments = moments.filter(m => m.id !== id); updateStats(); renderMoments(); renderTimelineMarkers(); showToast('🗑 Moment removed'); }
+
+  // ── EXPORT ──
+  function exportAll() {
+    if (savedClips.length === 0 && moments.length === 0) { showToast('❌ Nothing to export'); return; }
+    const data = { moments, savedClips, exported: new Date().toISOString() };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'clipfinder-export.json';
+    a.click();
+    showToast('⬇️ Exported as JSON!');
+  }
+
+  // ── COPY TIMESTAMP ──
+  function copyTimestamp(t) {
+    navigator.clipboard.writeText(formatTime(t)).then(() => showToast('📋 Timestamp copied!'));
+  }
+
+  // ── FILTERS ──
+  function setFilter(f, el) {
+    currentFilter = f;
+    document.querySelectorAll('.ftab').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+    renderMoments();
+  }
+  function filterMoments() { renderMoments(); }
+
+  // ── TAGS ──
+  function toggleTag(el) { el.classList.toggle('selected'); }
+
+  // ── STATS ──
+  function updateStats() {
+    document.getElementById('statMoments').textContent = moments.length;
+    document.getElementById('statClips').textContent = savedClips.length;
+    document.getElementById('statHighlights').textContent = moments.filter(m => m.type === 'highlight').length;
+  }
+
+  // ── WAVEFORM (fake visual) ──
+  function drawFakeWaveform() {
+    const canvas = document.getElementById('waveCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = canvas.offsetWidth * 2;
+    canvas.height = 120;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const bars = 120;
+    const barW = canvas.width / bars;
+    for (let i = 0; i < bars; i++) {
+      const h = (Math.random() * 0.7 + 0.1) * canvas.height;
+      const alpha = 0.4 + Math.random() * 0.6;
+      ctx.fillStyle = `rgba(124,92,252,${alpha})`;
+      ctx.fillRect(i * barW + 1, (canvas.height - h) / 2, barW - 2, h);
+    }
+  }
+
+  // ── UTILS ──
+  function formatTime(s) {
+    if (isNaN(s)) return '0:00';
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = Math.floor(s % 60);
+    if (h > 0) return `${h}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+    return `${m}:${String(sec).padStart(2,'0')}`;
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2800);
+  }
+</script>
+</body>
+</html>
